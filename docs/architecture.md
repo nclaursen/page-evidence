@@ -157,3 +157,19 @@ The shared pure search-opportunity engine accepts an optional typed `queryVisibi
 Shared `brand-search.ts` owns bounded explicit phrase validation, deterministic classification and fetched-row aggregation/comparison. `google.ts` adds query-only final web retrieval with `byProperty` aggregation; existing page/query adapters remain unchanged. `service.ts` provides one-hour, ten-entry source caching scoped by period, evidence identity and data directory, isolated period failures, source metadata and no persistent state. Existing refresh invalidation includes this cache; cache status adds `siteQueryCache`.
 
 Additive `get_brand_search_performance` / `brand-search` interfaces accept optional phrases and comparison windows; private configuration may supply `PAGE_EVIDENCE_BRAND_TERMS`. Missing rules cause no provider calls. GA4/Matomo/Engage/none share GSC-only behavior without analytics attribution. MCP now registers 25 tools. Existing snapshot identities/formats, provider interfaces/defaults, dependencies and transport remain unchanged. Matching is explicit whole token phrases, not semantic intent or a complete brand-traffic partition. See [contract](brand-search.md) and [plan/verification](2026-11-08-brand-search-plan.md).
+
+
+## Implementation update — custom date ranges, 13 November 2026
+
+Shared `date-range.ts` resolves inclusive custom current/comparison dates, preserving numeric presets and defaults. Date-selectable CLI/MCP interfaces use this contract; adapters retain their existing period-based interfaces and source limitations. The default comparison is the preceding equal-length period. Explicit comparisons can differ in duration; warnings disclose unnormalized totals, overlaps, reporting lag and historical availability. Custom snapshot readiness reflects period comparability.
+
+Custom snapshot IDs include both periods without changing preset IDs; custom digest checkpoints also use the pair. Per-source query caches already key on exact dates. Custom history selects an exact pair, while preset history/action reviews exclude custom snapshots. Lifecycle remains a multi-preset summary. No dependencies, configuration/storage migrations, provider changes or instance-specific behavior were introduced. See [approved scope and validation](2026-11-13-custom-date-range-plan.md).
+
+
+## Implementation update — optional page analytics, 13 November 2026
+
+`page-analytics.ts` owns shared report/state/metric contracts and reused nullable numeric parsing. `analytics-page.ts` owns optional Matomo/GA4 API mechanics and Engage mapping; existing `analytics.ts` adapters expose small optional operations without changing `landingEvidence`. `page-analytics-service.ts` owns provider-independent selected-page orchestration and an in-process, identity/date/URL/feature/limit-scoped one-hour cache (30 entries), with isolated report/period failures. Existing refresh/cache inspection includes that cache.
+
+Three additive CLI/MCP tools expose acquisition, behaviour and explicit transitions. MCP now registers 28 tools. Existing discovery/sync/page-context workflows do not acquire automatic optional calls. Matomo supports the new reporting paths; GA4 supplies session acquisition, page foreground engagement and limited incoming referrer observations without exits/full paths. Engage reuses existing behaviour metrics with unverified units retained; other optional features are explicitly unavailable pending aggregate API verification. GSC-only mode remains supported with unsupported optional states.
+
+No new dependencies, credentials, storage formats, migrations, instance forks, external writes or BigQuery integration were introduced. Current/previous evidence preserves provider-specific scopes, units, nulls, row bounds, grouping and availability. Source-built tests do not establish live deployment compatibility; Engage CLI live access was blocked by DNS. See [approved plan, limits and checks](2026-11-13-page-behaviour-plan.md).

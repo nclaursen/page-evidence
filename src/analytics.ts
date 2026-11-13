@@ -1,37 +1,24 @@
+import {matomoPageEvidence,ga4PageEvidence,engagePageBehaviour} from './analytics-page.js';
+import {analyticsNumber as number,analyticsRate as percent,type PageOperation} from './page-analytics.js';
 import {google} from 'googleapis';
-import {config,AnalyticsEvidence,AnalyticsMetricValue,AnalyticsProviderName,AnalyticsRow,Config,normalize,pageKey,Period} from './core.js';
+import {config,AnalyticsEvidence,AnalyticsProviderName,AnalyticsRow,Config,normalize,pageKey,Period} from './core.js';
 import {oauth} from './google.js';
 import {unavailableLenses,type LensEvidence} from './measurement.js';
 
 export type ProviderHealthState='available'|'unavailable'|'authentication_failed'|'missing_permissions'|'incompatible';
 export type ProviderHealth={state:ProviderHealthState;authenticated:boolean;version?:string;reason:string};
-export interface AnalyticsProvider{name:AnalyticsProviderName;capabilities():string[];landingEvidence(period:Period):Promise<AnalyticsEvidence>;health?():Promise<ProviderHealth>}
+export interface AnalyticsProvider{name:AnalyticsProviderName;capabilities():string[];landingEvidence(period:Period):Promise<AnalyticsEvidence>;health?():Promise<ProviderHealth>;pageAcquisition?:PageOperation;pageBehaviour?:PageOperation;pageTransitions?:PageOperation}
 
-const number=(value:unknown,metric?:string):AnalyticsMetricValue=>{
-  if(value===null||value===undefined||(typeof value==='string'&&!value.trim()))return null;
-  const invalid=()=>Error(metric?`Analytics response contained a non-numeric ${metric} metric value.`:'Analytics response contained a non-numeric metric value.');
-  if(typeof value!=='number'&&typeof value!=='string')throw invalid();
-  const parsed=typeof value==='number'?value:Number(value);
-  if(!Number.isFinite(parsed))throw invalid();
-  return parsed;
-};
-const percent=(value:unknown,metric:string):AnalyticsMetricValue=>{
-  if(value===null||value===undefined||(typeof value==='string'&&!value.trim()))return null;
-  if(typeof value==='string'&&value.trim().endsWith('%')){
-    const raw=value.trim().slice(0,-1).trim();
-    if(!raw)throw Error(`Analytics response contained a non-numeric ${metric} metric value.`);
-    const parsed=number(raw,metric);
-    return parsed===null?null:parsed/100;
-  }
-  return number(value,metric);
-};
 const available=(labels:Record<string,string>,rows:AnalyticsRow[])=>Object.fromEntries(Object.keys(labels).map(metric=>[metric,rows.some(row=>typeof row.metrics[metric]==='number')?{available:true}:{available:false,reason:'No numeric values returned for this metric.'}]));
 
 const ga4Labels={sessions:'GA4 sessions',engagedSessions:'GA4 engaged sessions',engagementRate:'GA4 engagement rate'};
 export class Ga4Provider implements AnalyticsProvider{
   name='ga4' as const;
+  pageAcquisition:PageOperation=(period,url,limit)=>ga4PageEvidence(this.c,'acquisition',period,url,limit);
+  pageBehaviour:PageOperation=(period,url,limit)=>ga4PageEvidence(this.c,'behaviour',period,url,limit);
+  pageTransitions:PageOperation=(period,url,limit)=>ga4PageEvidence(this.c,'transitions',period,url,limit);
   constructor(private c:Config){}
-  capabilities(){return['landing-page acquisition by session source / medium','sessions','engaged sessions','engagement rate']}
+  capabilities(){return['landing-page acquisition by session source / medium','sessions','engaged sessions','engagement rate','selected-page acquisition details','page-scoped foreground engagement','incoming page-referrer observations']}
   async landingEvidence(period:Period){
     const api=google.analyticsdata({version:'v1beta',auth:oauth(this.c).client});
     const r=await api.properties.runReport({property:`properties/${this.c.ga4PropertyId}`,requestBody:{dateRanges:[{startDate:period.start,endDate:period.end}],dimensions:[{name:'landingPagePlusQueryString'},{name:'sessionSourceMedium'}],metrics:[{name:'sessions'},{name:'engagedSessions'},{name:'engagementRate'}],limit:String(this.c.analyticsCap)}});
@@ -45,8 +32,12 @@ function matomoEndpoint(raw:string){const base=new URL(raw);if(base.protocol!=='
 async function matomoRequest(c:Config,method:string,period:Period,extra:Record<string,string>={}){const params=new URLSearchParams({module:'API',method,format:'JSON',format_metrics:'0',idSite:c.matomoSiteId,period:'range',date:`${period.start},${period.end}`,filter_limit:String(c.analyticsCap),token_auth:c.matomoTokenAuth,...extra});const response=await fetch(matomoEndpoint(c.matomoUrl),{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:params,signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error(`Matomo Reporting API returned HTTP ${response.status}.`);const body=await response.json() as unknown;if(body&&typeof body==='object'&&'result'in body&&(body as {result?:unknown}).result==='error')throw Error(`Matomo Reporting API error: ${String((body as {message?:unknown}).message||'unknown error')}`);return body}
 export class MatomoProvider implements AnalyticsProvider{
   name='matomo' as const;
+  private pageRead=(method:string,period:Period,extra?:Record<string,string>)=>matomoRequest(this.c,method,period,{showMetadata:'0',...extra});
+  pageAcquisition:PageOperation=(period,url,limit)=>matomoPageEvidence(this.pageRead,'acquisition',period,url,limit);
+  pageBehaviour:PageOperation=(period,url,limit)=>matomoPageEvidence(this.pageRead,'behaviour',period,url,limit);
+  pageTransitions:PageOperation=(period,url,limit)=>matomoPageEvidence(this.pageRead,'transitions',period,url,limit);
   constructor(private c:Config){}
-  capabilities(){return['page URL report','site-level referrer context','Matomo visits and pageviews']}
+  capabilities(){return['page URL report','site-level referrer context','Matomo visits and pageviews','selected-page acquisition','selected-page time and exits','explicit page transitions']}
   async landingEvidence(period:Period){
     const [pageResponse,referrerResponse]=await Promise.all([matomoRequest(this.c,'Actions.getPageUrls',period,{flat:'1'}),matomoRequest(this.c,'Referrers.getReferrerType',period)]);
     if(!Array.isArray(pageResponse)||!Array.isArray(referrerResponse))throw Error('Matomo returned an invalid report shape.');
@@ -88,6 +79,7 @@ function integer(value:unknown,name:string){if(!Number.isInteger(value)||Number(
 
 export class EngageProvider implements AnalyticsProvider{
   name='engage' as const;
+  pageBehaviour:PageOperation=async(period,url)=>engagePageBehaviour(this.c,await this.landingEvidence(period),period,url);
   private accessToken='';
   private tokenExpiresAt=0;
   private tokenRequest?:Promise<string>;

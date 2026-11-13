@@ -156,6 +156,21 @@ page-evidence refresh --days=30
 
 Product ideas and follow-ups live in [the backlog](docs/backlog.md).
 
+### Custom date ranges
+
+Date-selectable MCP tools accept inclusive `dateRange: {start: "2026-10-01", end: "2026-10-31"}` instead of `windowDays`. The default comparison is the immediately preceding period of equal length. Supply `comparisonRange: {start: "2026-09-01", end: "2026-09-30"}` to choose a different comparison, including year-over-year dates.
+
+```sh
+page-evidence page https://example.com/page/ --start=2026-10-01 --end=2026-10-31
+page-evidence brand-search --start=2026-10-01 --end=2026-10-31 --compare-start=2026-09-01 --compare-end=2026-09-30
+```
+
+Both endpoints are required, with valid `YYYY-MM-DD` dates. Custom dates cannot be combined with `windowDays` / `--days` (or `--60` / `--90`); comparison dates require a current range. Future dates are rejected. Dates inside the configured reporting lag, overlapping periods, unequal durations and historical source availability are disclosed in `dateSelection.warnings`. Unequal totals are not normalized by day; snapshots with recent, overlapping or unequal periods are not marked ready for comparison. Existing provider timezones, row caps, retention and unavailable-data behavior still apply.
+
+Available on page/investigation/question context, segments, query entry/exit, opportunities, question discovery, query drift, brand search, measurement readiness, refresh/cache status, digest, sync and reports. Custom snapshot IDs and digest checkpoints include both periods; a custom history request selects the exact pair. Preset history and action review exclude custom snapshots. Lifecycle retains its 30/60/90-day summary, and action review retains its preset-based stored-observation workflow. Existing presets, defaults and saved data remain valid; no migration or configuration change is needed.
+
+Digest still compares with the previous saved check for the same selection; it does not substitute the supplied comparison period for that checkpoint. Optional query enrichment uses the selected current/comparison periods. After rebuilding, reconnect an existing MCP process to load the updated schemas.
+
 ### Seven-day windows and content-change reviews
 
 Use `windowDays: 7` in MCP or `--days=7` in CLI for a full seven-day lookback. With `REPORTING_LAG_DAYS=3`, the three most recent complete days are excluded; for example, on October 3 the current week is September 23–29 and the prior week September 16–22. Existing defaults remain unchanged. Seven days is not automatically low-confidence: volume, coverage and comparability determine descriptive readiness. The lifecycle tool continues its established 30/60/90-day trend view.
@@ -248,6 +263,31 @@ Requests stay on the configured hostname or its root/www alias, use default HTTP
 
 `get_internal_link_context` retains `verifiedOpportunities` and adds up to three surrounding excerpts per candidate, with source line numbers, plus `existingLinks` with anchors and passages. Each list is bounded to 20 source files, with counts/truncation metadata. It checks configured local Markdown/MDX/Astro/HTML source, not the rendered website. Absolute/root-relative Markdown inline/reference links and HTML anchors can be detected; relative links, dynamic components and shortcut references may be missed. Candidates mean no target link was detected by this limited parser, not proven absence of a rendered link. The client judges relevance and anchor wording. No website changes are made.
 
+
+## Selected-page acquisition, behaviour and transitions
+
+Three optional commands (and MCP tools `get_page_acquisition`, `get_page_behaviour`, `get_page_transitions`) retrieve current/comparison evidence independently of GSC and saved snapshots:
+
+```sh
+page-evidence page-acquisition https://example.com/guide/ --days=30 --limit=10
+page-evidence page-behaviour https://example.com/guide/ --start=2026-10-01 --end=2026-10-31
+page-evidence page-transitions https://example.com/guide/ --days=7 --limit=5 --refresh
+```
+
+MCP inputs are `url`, optional `windowDays` or `dateRange`/`comparisonRange`, `limit` (1–50; default 10 per source report) and `refresh`. Results include identity, source periods, report scope, metric labels/units/meaning, availability states, coverage and cache freshness. States distinguish `observed`, `not_observed`, `partial`, `unsupported`, `not_configured` and `failed`. Inspect the JSON states even when the command exits successfully. Missing rows never establish zero traffic.
+
+| Provider | Acquisition | Behaviour | Transitions |
+| --- | --- | --- | --- |
+| Matomo | Referrer types, search engines, websites and campaigns for visits entering the exact URL; reports overlap | Exact-page visits/views, timing, entries, exits and source exit rate | Explicit previous/following pages, outlinks/downloads and source-calculated page totals; grouped/retained raw-data limits apply |
+| GA4 | Landing-page sessions by session source/medium, campaign and channel | Separate page-scoped views, active users and foreground engagement seconds | Incoming `page_view` referrer observations only; outgoing paths and exits unavailable |
+| Engage | Unavailable until aggregate API contracts are verified | Existing page/time metrics; time units retained as provider-native until verified | Unavailable until aggregate API contracts are verified |
+| GSC-only | Unsupported | Unsupported | Unsupported |
+
+GA4 checks report compatibility before retrieval, preserves returned property timezone and discloses thresholding/sampling/Other-row flags. Its engagement duration is not elapsed time on page. Landing-page acquisition is path-based and does not distinguish hosts within a property. Matomo/GA4 exact filters do not merge other URL variants; Page Evidence first removes configured tracking parameters/fragments. Rates/averages and distinct users are not summed across rows. Engage retains UTC request boundaries with unverified reporting timezone and aggregate time units.
+
+These calls are explicit: candidate discovery, normal page context, reports and sync do not automatically trigger them. Successful results cache for one hour, up to 30 requests per process, scoped by data directory/settings, operation, normalized URL, exact current/comparison dates and limit. Failed reports are retried; `--refresh` bypasses that request's cache. Existing site refresh clears optional evidence for its profile. Old snapshots stay valid; no migration, extra credentials or BigQuery connection is required.
+
+New methods use existing provider read access. They do not modify tracking or request visitor profiles. Source labels/URLs are untrusted external text and pass through the shared CLI/MCP output boundary. See [design and verification](docs/2026-11-13-page-behaviour-plan.md). Reconnect an existing MCP process after updating its shared build to expose the three new tools.
 
 ## Provider readiness and local URL inventory
 
