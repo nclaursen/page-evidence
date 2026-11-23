@@ -15,6 +15,32 @@ afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals()});
 function matomo(handler:(method:string,params:URLSearchParams)=>unknown){const requests:URLSearchParams[]=[];vi.stubGlobal('fetch',vi.fn(async(_url,init)=>{const params=new URLSearchParams(String(init.body));requests.push(params);return new Response(JSON.stringify(handler(params.get('method')!,params)))}));return requests}
 
 describe('selected-page Matomo evidence',()=>{
+  it.each([
+    {entries:12,state:'partial'},
+    {entries:0,state:'not_observed'},
+    {entries:null,state:'partial'},
+  ])('checks empty segment reports against unsegmented entries ($entries)',async({entries,state})=>{
+    const requests=matomo(method=>method==='Actions.getPageUrl'?[{entry_nb_visits:entries}]:[]);
+    const result=await new MatomoProvider(config()).pageAcquisition(period,url,3);
+    expect(result.state).toBe(state);
+    expect(result.reports).toHaveLength(4);
+    expect(result.reports.every(report=>report.rows.length===0)).toBe(true);
+    expect(result.availabilityCheck).toMatchObject({source:'Actions.getPageUrl',period,rows:[{dimensions:{url},metrics:{entry_nb_visits:entries}}]});
+    const check=requests.find(request=>request.get('method')==='Actions.getPageUrl')!;
+    expect(check.get('segment')).toBeNull();expect(check.get('pageUrl')).toBe(url);
+    expect(check.get('filter_limit')).toBe('2');expect(check.get('date')).toBe('2026-10-01,2026-10-31');
+    expect(requests).toHaveLength(5);
+    if(entries===0)expect(result.unavailable).toBeUndefined();
+    else expect(result.unavailable?.acquisition).toContain('archive availability');
+    if(entries===12)expect(result.unavailable?.acquisition).toContain('server cause has not been established');
+  });
+  it('keeps an unavailable entry check explicit and does not expose provider errors',async()=>{
+    matomo(method=>method==='Actions.getPageUrl'?{result:'error',message:'private details'}:[]);
+    const result=await new MatomoProvider(config()).pageAcquisition(period,url,3);
+    expect(result).toMatchObject({state:'partial',availabilityCheck:{state:'failed',rows:[]}});
+    expect(result.unavailable?.acquisition).toBeDefined();
+    expect(JSON.stringify(result)).not.toContain('private details');
+  });
   it('retrieves acquisition for an escaped entry-page cohort and preserves partial report failures',async()=>{
     const tricky='https://example.test/guide?x=a;b,c';
     const requests=matomo(method=>method==='Referrers.getWebsites'?{result:'error',message:'private details'}:[{label:'Example source',nb_visits:0,nb_actions:5,bounce_rate:'25%'}]);

@@ -17,7 +17,24 @@ export async function matomoPageEvidence(read:MatomoRead,feature:PageFeature,per
       const rows=records(await read(method,period,{segment:`entryPageUrl==${encodeURIComponent(url)}`,filter_limit:String(limit+1)}));
       return pageReport(method,method,scope,period,matomoVisitMetrics,rows.map(row=>matomoRow(row,matomoVisitMetrics,{label:typeof row.label==='string'?row.label:null})),limit,rows.length>limit,['Reports overlap; do not sum referrer types, search engines, websites and campaigns together.','Rows below source archiving limits may be grouped or unavailable; referral subtables/paths are not fetched.']);
     })));
-    return featureEvidence(reports,['Matomo site reporting timezone applies; it may differ from GSC. Exact entry URL matching does not merge tracking or host aliases.']);
+    const result=featureEvidence(reports,['Matomo site reporting timezone applies; it may differ from GSC. Exact entry URL matching does not merge tracking or host aliases.']);
+    if(reports.every(report=>report.state==='not_observed')){
+      // Empty segmented archives can coexist with observed entries. Check the
+      // unsegmented exact-page report without forcing archiving or widening scope.
+      const availabilityCheck=await isolatedPageReport('entryPageAvailability','Actions.getPageUrl','Unsegmented entries for the exact selected page; not acquisition-source evidence.',period,async()=>{
+        const rows=records(await read('Actions.getPageUrl',period,{pageUrl:url,filter_limit:'2'}));
+        if(rows.length>1)throw Error('Ambiguous selected-page report.');
+        const metrics={entry_nb_visits:matomoPageMetrics.entry_nb_visits};
+        return pageReport('entryPageAvailability','Actions.getPageUrl','Unsegmented entries for the exact selected page; not acquisition-source evidence.',period,metrics,rows.map(row=>matomoRow(row,metrics,{url})),1);
+      });
+      const entries=availabilityCheck.rows[0]?.metrics.entry_nb_visits;
+      const verifiedZero=availabilityCheck.state==='observed'&&entries===0;
+      const reason=typeof entries==='number'&&entries>0
+        ?'Matomo reports entries for this page, but every segmented acquisition report is empty. Acquisition evidence is unavailable; verify segment archive availability and server archiving settings. Empty reports do not mean zero acquisition. The server cause has not been established.'
+        :'Empty segmented acquisition reports could not be confirmed against an explicit zero entry count. Verify page matching, segment archive availability and server archiving settings; no zero acquisition is inferred.';
+      return{...result,availabilityCheck,...(!verifiedZero?{state:'partial' as const,unavailable:{acquisition:reason},limitations:[...result.limitations,reason]}:{})};
+    }
+    return result;
   }
   if(feature==='behaviour'){
     const method='Actions.getPageUrl',scope='All tracked views/visits of the exact selected page, irrespective of entry page.';

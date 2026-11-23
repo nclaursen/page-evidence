@@ -28,6 +28,8 @@ The enclosing checkout also contains `../private-site-assistant/`, outside this 
 
 ## Provider contracts and capability differences
 
+Matomo acquisition now checks wholly empty segmented reports against a bounded unsegmented exact-page entry report. Its additive `availabilityCheck` supplies provenance; positive, missing or failed entry evidence leaves acquisition explicitly `partial`/unavailable. Only an explicit zero entry count retains `not_observed`. This is adapter-owned evidence validation, not a new integration or a server archiving change; see [provider notes](analytics-providers.md).
+
 The implemented `AnalyticsProvider` in [analytics.ts](../src/analytics.ts) exposes `name`, `capabilities(): string[]`, `landingEvidence(period): Promise<AnalyticsEvidence>`, and optional `health(): Promise<ProviderHealth>`. Factory selection is static; adding an analytics provider currently involves the provider-name union/configuration, factory, adapter, and affected contracts/tests. GSC has concrete functions rather than a general search-provider interface.
 
 `AnalyticsEvidence` in [core.ts](../src/core.ts) includes provider identity, metric labels, rows (`url`, nullable acquisition, nullable metric values), site-level source summaries, coverage/limitations, and optional metric availability, fetch time, period, and source/version metadata. Availability entries have `{available: boolean, reason?: string}`; they are not plain booleans. Health states distinguish availability, authentication, permissions, and incompatibility, but only Engage implements live `health()`. GA4/Matomo configured status does not prove live access.

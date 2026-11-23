@@ -10,7 +10,7 @@ export type PageReport={
   metrics:Record<string,PageMetric>;rows:PageEvidenceRow[];reason?:string;
   coverage:{fetchedRows:number;returnedRows:number;rowLimit:number;truncated:boolean;limitations:string[]};
 };
-export type PageFeatureEvidence={state:PageEvidenceState;reports:PageReport[];limitations:string[];unavailable?:Record<string,string>};
+export type PageFeatureEvidence={state:PageEvidenceState;reports:PageReport[];limitations:string[];unavailable?:Record<string,string>;availabilityCheck?:PageReport};
 export type PageOperation=(period:Period,url:string,limit:number)=>Promise<PageFeatureEvidence>;
 
 export function analyticsNumber(value:unknown,metric?:string):AnalyticsMetricValue{
