@@ -306,3 +306,14 @@ See the [implementation plan](docs/2026-11-07-readiness-inventory-plan.md) for s
 `page-evidence brand-search '--brand-terms=["Example","Example Cloud"]' --days=30` (MCP `get_brand_search_performance`) returns current/prior GSC query-only groups with explicit matching rules, bounded examples and coverage. Optional `PAGE_EVIDENCE_BRAND_TERMS` configures a JSON phrase array per instance; per-call phrases override it. No names are inferred automatically. Missing rules return `needs_configuration` before provider requests.
 
 Whole token phrases match after Unicode/case/punctuation normalization. Non-branded means no configured phrase matched; intent still requires review. Fetched query totals are not complete site totals. Missing groups/periods stay unavailable, observed zero stays zero, and capped/failed retrieval is explicit. No analytics attribution, persistent state or dependency changes. See [matching, arithmetic and cache contracts](docs/brand-search.md) and [verification](docs/2026-11-08-brand-search-plan.md). Rebuild/reconnect MCP clients to load the additional tool.
+
+## AI assistant referrals
+
+Matomo profiles can use `get_ai_referrals` or the `ai-referrals` command to report attributed visits, actions, bounce rate, conversions, weekly totals and top landing pages. The report includes overlapping local measurement annotations. It reconciles assistant visit counts with the official channel before limiting displayed rows.
+
+```bash
+page-evidence ai-referrals --days=60 --limit=10
+page-evidence ai-referrals --start=2025-03-10 --end=2025-03-16 --weekly-start=2025-03-03 --weekly-end=2025-03-16
+```
+
+Dates are inclusive and follow the Matomo site timezone. The weekly range defaults to the current period and returns up to 26 complete Monday–Sunday weeks. Outside-channel matches are labelled separately. See [provider notes](docs/analytics-providers.md#ai-assistant-referrals) for source coverage and optional aliases.
