@@ -45,7 +45,7 @@ function reconciliation(channels:Row[],fetched:Row[],limit:number):AiSplit{
   const displayTruncated=mapped.length>assistants.length;
   const withheldLabels=mapped.filter(row=>row.assistant===null).length;
   const incompleteMetricRows=mapped.filter(row=>[row.visits,row.actions,row.bounceRate,row.conversions].includes(null)).length;
-  const reason=difference===null?'Matomo did not return both a numeric channel total and assistant visit counts.':difference!==0?'The returned assistant visits and channel archive disagree. Matomo may group, limit or omit rows; the remainder cannot be attributed.':displayTruncated?'Fetched assistant visits reconcile. Additional assistant rows are outside the display limit.':'Fetched assistant visits reconcile with the channel.';
+  const reason=difference===null?'Matomo did not return both a numeric channel total and assistant visit counts. Assistant archive rows may include Matomo’s historical website backfill; their channel assignment is unverified.':difference!==0?'The returned assistant visits and channel archive disagree. Matomo can backfill from historical website archives or group, limit or omit rows. The source of the difference cannot be determined.':displayTruncated?'Fetched assistant visits reconcile. Additional assistant rows are outside the display limit.':'Fetched assistant visits reconcile with the channel.';
   return{state:difference!==0||sourceCapReached||withheldLabels||incompleteMetricRows?'partial':'observed',channelVisits,assistants,
     reconciliation:{fetchedAssistantVisits,displayedAssistantVisits,difference,matched:difference===null?null:difference===0,reason},
     coverage:{fetchedRows:fetched.length,returnedRows:assistants.length,displayTruncated,sourceCapReached,withheldLabels,incompleteMetricRows}};
@@ -143,17 +143,22 @@ function matchingSource(row:Row,aliases:Map<string,string>,allowUrl:boolean){
   return null;
 }
 export async function matomoOutsideAi(read:MatomoRead,period:Period,limit:number,aliases:Map<string,string>){
+  const pattern=`(?i)^(?:${[...aliases.keys()].map(alias=>alias.replaceAll('.', '\\.')).join('|')})$`;
   const reports=await Promise.all(outsideReports.map(async report=>{
     try{
-      const data=rows(await read(report.method,period,ranked(outsideCap+1)));
+      const search=report.channel==='Search Engines';
+      const cap=search?outsideCap:100;
+      const data=rows(await read(report.method,period,{
+        ...ranked(cap+1),...(!search?{filter_column:'label',filter_pattern:pattern}:{}),
+      }));
       const matches=data.flatMap(row=>{
-        const source=matchingSource(row,aliases,report.channel==='Search Engines');
+        const source=matchingSource(row,aliases,search);
         return source?[{source,assistant:aliases.get(source)!,visits:count(row.nb_visits)}]:[];
       }).sort((a,b)=>byCount(a.visits,b.visits));
-      const capped=data.length>outsideCap;
+      const capped=data.length>cap;
       const reason=!data.length?'The source archive did not return rows; this does not establish zero matches.':!matches.length?'No configured alias was observed in the fetched source rows.':undefined;
       return{...report,state:(capped||!matches.length||matches.some(row=>row.visits===null)?'partial':'observed') as AiState,reason,rows:matches.slice(0,limit),
-        coverage:{fetchedRows:data.length,matchedRows:matches.length,truncated:capped||matches.length>limit}};
+        coverage:{fetchedRows:data.length,matchedRows:matches.length,truncated:capped||matches.length>limit,filter:search?'bounded engine label and registered host scan':'exact aliases in the archived source label'}};
     }catch(error){
       const state=errorState(error);
       return{...report,state,rows:[],reason:state==='unsupported'?'This source report is not exposed by the installation.':'The source report could not be retrieved or validated.'};
@@ -161,7 +166,7 @@ export async function matomoOutsideAi(read:MatomoRead,period:Period,limit:number
   }));
   return{label:'Not classified as AI by Matomo',state:'partial' as const,reports:[
     ...reports,{channel:'Direct',state:'unsupported' as const,rows:[],reason:'Matomo direct entries expose no referring source in these aggregate reports.'}],
-    limitations:['Only exact aliases in the fetched source archives are counted. Search engine rows are grouped by engine; campaign rows expose attributed source rather than the original referring URL. Channel reports are bounded and must not be added to the AI Assistants channel.']};
+    limitations:['Only exact aliases in the fetched source archives are counted. Search engine rows are grouped by engine; campaign rows expose attributed source rather than the original referring URL. Channel reports are bounded and must not be added to the AI Assistants channel. Matomo’s historical assistant archive can backfill from website referrers.']};
 }
 export async function matomoAiTimezone(read:MatomoRead,period:Period){
   try{

@@ -59,8 +59,8 @@ export async function aiReferrals(input:DateInput&{weeklyRange?:Period;limit?:nu
   ]);
   const annotations=externalEvents(c.dataDir,dates.range,weeks.periods);
   const states:AiState[]=[current.assistantBreakdown.state,previous.assistantBreakdown.state,...weeklyRows.map(row=>row.state)];
-  const anyObserved=states.some(state=>state==='observed'||state==='partial')||[current,previous].some(item=>item.assistantBreakdown.channelVisits!==null||item.landingPages.rows.length>0);
-  const allObserved=states.every(state=>state==='observed')&&[current,previous].every(item=>item.landingPages.state==='observed')&&timezone.state==='observed'&&annotations.state==='observed';
+  const anyObserved=states.some(state=>state==='observed'||state==='partial')||[current,previous].some(item=>item.assistantBreakdown.channelVisits!==null||item.landingPages.rows.length>0||item.outsideChannel.reports.some(report=>report.rows.length>0));
+  const allObserved=states.every(state=>state==='observed')&&[current,previous].every(item=>item.landingPages.state==='observed'&&item.outsideChannel.state!=='failed'&&item.outsideChannel.reports.every(report=>report.state!=='failed'))&&timezone.state==='observed'&&annotations.state==='observed';
   const state=allObserved?'observed':anyObserved?'partial':states.includes('failed')?'failed':'unsupported';
   return{...metadata,state,timezone,current,previous,weekly:{rows:weeklyRows,omittedWeeks:weeks.omittedWeeks,excludedEdgeDays:weeks.excludedEdgeDays,
     ...(weeklyRows.length?{}:{reason:'The requested range contains no complete Monday–Sunday week.'})},annotations};

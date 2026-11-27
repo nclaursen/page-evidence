@@ -9,6 +9,20 @@ export type AiSplit={
   reconciliation?:{fetchedAssistantVisits:number|null;displayedAssistantVisits:number|null;difference:number|null;matched:boolean|null;reason:string};
   coverage?:{fetchedRows:number;returnedRows:number;displayTruncated:boolean;sourceCapReached:boolean;withheldLabels:number;incompleteMetricRows:number};
 };
+type Section<State extends AiState=AiState>={state:State;reason?:string};
+type LandingEvidence=Section&{method?:string;rows:{url:string|null;entries:number|null}[];coverage?:{fetchedRows:number;truncated:boolean;unavailableRows:number}};
+type OutsideSource=Section&{
+  channel:string;method?:string;dimension?:string;rows:{assistant:string;source:string;visits:number|null}[];
+  coverage?:{fetchedRows:number;matchedRows:number;truncated:boolean;filter:string};
+};
+export type AiReferralProvider={
+  split(period:Period,limit:number):Promise<AiSplit>;
+  weekly(periods:Period[],limit:number):Promise<(AiSplit&{period:Period})[]>;
+  landings(period:Period,limit:number):Promise<LandingEvidence>;
+  outside(period:Period,limit:number):Promise<Section&{label:string;reports:OutsideSource[];limitations:string[]}>;
+  timezone(period:Period):Promise<Section&{value:string|null;source?:string}>;
+};
+
 export const AI_LIMIT_MAX=25;
 export const AI_WEEK_MAX=26;
 export const aiTextFields=['assistant','source','url','description','values'];

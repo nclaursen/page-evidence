@@ -1,3 +1,4 @@
+import type {AiReferralProvider} from './ai-referrals.js';
 import {matomoAiAliases,matomoAiLandings,matomoAiSplit,matomoAiTimezone,matomoAiWeekly,matomoOutsideAi,MatomoReportUnavailable} from './matomo-ai-referrals.js';
 import {matomoPageEvidence,ga4PageEvidence,engagePageBehaviour} from './analytics-page.js';
 import {analyticsNumber as number,analyticsRate as percent,type PageOperation} from './page-analytics.js';
@@ -9,8 +10,6 @@ import {unavailableLenses,type LensEvidence} from './measurement.js';
 export type ProviderHealthState='available'|'unavailable'|'authentication_failed'|'missing_permissions'|'incompatible';
 export type ProviderHealth={state:ProviderHealthState;authenticated:boolean;version?:string;reason:string};
 export interface AnalyticsProvider{name:AnalyticsProviderName;capabilities():string[];landingEvidence(period:Period):Promise<AnalyticsEvidence>;health?():Promise<ProviderHealth>;pageAcquisition?:PageOperation;pageBehaviour?:PageOperation;pageTransitions?:PageOperation;aiReferrals?:AiReferralProvider}
-type AiReferralProvider={split(period:Period,limit:number):Promise<import('./ai-referrals.js').AiSplit>;weekly:OmitRead<typeof matomoAiWeekly>;landings:OmitRead<typeof matomoAiLandings>;outside(period:Period,limit:number):ReturnType<typeof matomoOutsideAi>;timezone:OmitRead<typeof matomoAiTimezone>};
-type OmitRead<T>=T extends (read:any,...args:infer Args)=>infer Result?(...args:Args)=>Result:never;
 
 const available=(labels:Record<string,string>,rows:AnalyticsRow[])=>Object.fromEntries(Object.keys(labels).map(metric=>[metric,rows.some(row=>typeof row.metrics[metric]==='number')?{available:true}:{available:false,reason:'No numeric values returned for this metric.'}]));
 
