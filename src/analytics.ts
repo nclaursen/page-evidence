@@ -1,3 +1,4 @@
+import {matomoAiAliases,matomoAiLandings,matomoAiSplit,matomoAiTimezone,matomoAiWeekly,matomoOutsideAi,MatomoReportUnavailable} from './matomo-ai-referrals.js';
 import {matomoPageEvidence,ga4PageEvidence,engagePageBehaviour} from './analytics-page.js';
 import {analyticsNumber as number,analyticsRate as percent,type PageOperation} from './page-analytics.js';
 import {google} from 'googleapis';
@@ -7,7 +8,9 @@ import {unavailableLenses,type LensEvidence} from './measurement.js';
 
 export type ProviderHealthState='available'|'unavailable'|'authentication_failed'|'missing_permissions'|'incompatible';
 export type ProviderHealth={state:ProviderHealthState;authenticated:boolean;version?:string;reason:string};
-export interface AnalyticsProvider{name:AnalyticsProviderName;capabilities():string[];landingEvidence(period:Period):Promise<AnalyticsEvidence>;health?():Promise<ProviderHealth>;pageAcquisition?:PageOperation;pageBehaviour?:PageOperation;pageTransitions?:PageOperation}
+export interface AnalyticsProvider{name:AnalyticsProviderName;capabilities():string[];landingEvidence(period:Period):Promise<AnalyticsEvidence>;health?():Promise<ProviderHealth>;pageAcquisition?:PageOperation;pageBehaviour?:PageOperation;pageTransitions?:PageOperation;aiReferrals?:AiReferralProvider}
+type AiReferralProvider={split(period:Period,limit:number):Promise<import('./ai-referrals.js').AiSplit>;weekly:OmitRead<typeof matomoAiWeekly>;landings:OmitRead<typeof matomoAiLandings>;outside(period:Period,limit:number):ReturnType<typeof matomoOutsideAi>;timezone:OmitRead<typeof matomoAiTimezone>};
+type OmitRead<T>=T extends (read:any,...args:infer Args)=>infer Result?(...args:Args)=>Result:never;
 
 const available=(labels:Record<string,string>,rows:AnalyticsRow[])=>Object.fromEntries(Object.keys(labels).map(metric=>[metric,rows.some(row=>typeof row.metrics[metric]==='number')?{available:true}:{available:false,reason:'No numeric values returned for this metric.'}]));
 
@@ -29,15 +32,27 @@ export class Ga4Provider implements AnalyticsProvider{
 
 const matomoLabels={visits:'Matomo visits',pageviews:'Matomo pageviews',uniquePageviews:'Matomo unique pageviews',entries:'Matomo entries',bounceRate:'Matomo bounce rate'};
 function matomoEndpoint(raw:string){const base=new URL(raw);if(base.protocol!=='https:')throw Error('MATOMO_URL must use HTTPS.');if(!base.pathname.endsWith('/'))base.pathname+='/';return new URL('index.php',base).toString()}
-async function matomoRequest(c:Config,method:string,period:Period,extra:Record<string,string>={}){const params=new URLSearchParams({module:'API',method,format:'JSON',format_metrics:'0',idSite:c.matomoSiteId,period:'range',date:`${period.start},${period.end}`,filter_limit:String(c.analyticsCap),token_auth:c.matomoTokenAuth,...extra});const response=await fetch(matomoEndpoint(c.matomoUrl),{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:params,signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error(`Matomo Reporting API returned HTTP ${response.status}.`);const body=await response.json() as unknown;if(body&&typeof body==='object'&&'result'in body&&(body as {result?:unknown}).result==='error')throw Error(`Matomo Reporting API error: ${String((body as {message?:unknown}).message||'unknown error')}`);return body}
+async function matomoRequest(c:Config,method:string,period:Period,extra:Record<string,string>={}){const params=new URLSearchParams({module:'API',method,format:'JSON',format_metrics:'0',idSite:c.matomoSiteId,period:'range',date:`${period.start},${period.end}`,filter_limit:String(c.analyticsCap),token_auth:c.matomoTokenAuth,...extra});const response=await fetch(matomoEndpoint(c.matomoUrl),{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:params,redirect:'error',signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error(`Matomo Reporting API returned HTTP ${response.status}.`);const body=await response.json() as unknown;if(body&&typeof body==='object'&&'result'in body&&body.result==='error'){
+  const message='message'in body&&typeof body.message==='string'?body.message:'';
+  if(/(?:method|plugin|module).{0,120}(?:does not exist|not found|not available|not activated|not loaded)|invalid (?:api )?method|unknown method/i.test(message))throw new MatomoReportUnavailable('This Matomo Reporting API method is unavailable.');
+  throw Error('Matomo Reporting API returned an error.');
+}return body}
 export class MatomoProvider implements AnalyticsProvider{
   name='matomo' as const;
+  private reportRead=(method:string,period:Period,extra?:Record<string,string>)=>matomoRequest(this.c,method,period,extra);
+  aiReferrals:AiReferralProvider={
+    split:(period,limit)=>matomoAiSplit(this.reportRead,period,limit),
+    weekly:(periods,limit)=>matomoAiWeekly(this.reportRead,periods,limit),
+    landings:(period,limit)=>matomoAiLandings(this.reportRead,period,limit),
+    outside:async(period,limit)=>matomoOutsideAi(this.reportRead,period,limit,matomoAiAliases()),
+    timezone:period=>matomoAiTimezone(this.reportRead,period),
+  };
   private pageRead=(method:string,period:Period,extra?:Record<string,string>)=>matomoRequest(this.c,method,period,{showMetadata:'0',...extra});
   pageAcquisition:PageOperation=(period,url,limit)=>matomoPageEvidence(this.pageRead,'acquisition',period,url,limit);
   pageBehaviour:PageOperation=(period,url,limit)=>matomoPageEvidence(this.pageRead,'behaviour',period,url,limit);
   pageTransitions:PageOperation=(period,url,limit)=>matomoPageEvidence(this.pageRead,'transitions',period,url,limit);
   constructor(private c:Config){}
-  capabilities(){return['page URL report','site-level referrer context','Matomo visits and pageviews','selected-page acquisition','selected-page time and exits','explicit page transitions']}
+  capabilities(){return['page URL report','site-level referrer context','Matomo visits and pageviews','selected-page acquisition','selected-page time and exits','explicit page transitions','AI Assistants referrals by assistant']}
   async landingEvidence(period:Period){
     const [pageResponse,referrerResponse]=await Promise.all([matomoRequest(this.c,'Actions.getPageUrls',period,{flat:'1'}),matomoRequest(this.c,'Referrers.getReferrerType',period)]);
     if(!Array.isArray(pageResponse)||!Array.isArray(referrerResponse))throw Error('Matomo returned an invalid report shape.');
