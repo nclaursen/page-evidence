@@ -30,7 +30,7 @@ export async function matomoPageEvidence(read:MatomoRead,feature:PageFeature,per
       const entries=availabilityCheck.rows[0]?.metrics.entry_nb_visits;
       const verifiedZero=availabilityCheck.state==='observed'&&entries===0;
       const reason=typeof entries==='number'&&entries>0
-        ?'Matomo reports entries for this page, but every segmented acquisition report is empty. Acquisition evidence is unavailable; verify segment archive availability and server archiving settings. Empty reports do not mean zero acquisition. The server cause has not been established.'
+        ?'Matomo reports entries for this page, but every segmented acquisition report is empty. Acquisition evidence is unavailable; verify segment archive availability and server archiving settings. Empty reports do not mean zero acquisition. The server cause has not been established. For the AI channel’s aggregate entry-page archive, use get_ai_referrals.'
         :'Empty segmented acquisition reports could not be confirmed against an explicit zero entry count. Verify page matching, segment archive availability and server archiving settings; no zero acquisition is inferred.';
       return{...result,availabilityCheck,...(!verifiedZero?{state:'partial' as const,unavailable:{acquisition:reason},limitations:[...result.limitations,reason]}:{})};
     }

@@ -1,7 +1,7 @@
 import type {AnalyticsEvidence} from './core.js';
 
 export type AvailabilityState='observed'|'not_observed'|'missing'|'unsupported'|'failed';
-export type LensEvidence={state:AvailabilityState;scope:'landing_page'|'site'|'none';values:string[];reason:string};
+export type LensEvidence={state:AvailabilityState;scope:'landing_page'|'site'|'none';values:string[];reason:string;supported?:boolean};
 
 /** Summarize returned values, preserving nulls and observed zero. Never infer missing rows as zero. */
 export function metricEvidence(evidence:AnalyticsEvidence){

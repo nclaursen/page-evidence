@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import {selectDates,resolveDates,type DateInput} from './date-range.js';
 import 'dotenv/config';
-import {pageAcquisition,pageBehaviour,pageTransitions} from './service.js';
+import {aiReferrals,pageAcquisition,pageBehaviour,pageTransitions} from './service.js';
+import {aiTextFields} from './ai-referrals.js';
 import {analyticsProvider,EngageProviderError} from './analytics.js';
 import {auth,gsc} from './google.js';
 import {config} from './core.js';
@@ -32,10 +33,15 @@ const option=(name:string)=>args.find(arg=>arg.startsWith(`--${name}=`))?.slice(
 
 try{
   if(args.some(arg=>/^--(?:start|end|compare-start|compare-end)=/.test(arg))){
-    if(!['page-acquisition','page-behaviour','page-transitions','brand-search','query-page-drift','opportunities','digest','cache-status','refresh','sync','report','page','investigate','question-context','brief','history','segments','questions','measurement-readiness'].includes(command))throw Error('Custom dates are not supported by this command.');
+    if(!['ai-referrals','page-acquisition','page-behaviour','page-transitions','brand-search','query-page-drift','opportunities','digest','cache-status','refresh','sync','report','page','investigate','question-context','brief','history','segments','questions','measurement-readiness'].includes(command))throw Error('Custom dates are not supported by this command.');
     resolveDates(config().lag,windowDays(args));
   }
-  if(command==='page-acquisition'||command==='page-behaviour'||command==='page-transitions'){
+  if(command==='ai-referrals'){
+    const start=option('weekly-start'),end=option('weekly-end');
+    if((start===undefined)!==(end===undefined))throw Error('--weekly-start and --weekly-end are required together.');
+    console.log(queryJson(await aiReferrals({...dateOptions(args),limit:Number(option('limit')??10),...(start!==undefined?{weeklyRange:{start,end:end!}}:{})}),aiTextFields));
+  }
+  else if(command==='page-acquisition'||command==='page-behaviour'||command==='page-transitions'){
     const execute=command==='page-acquisition'?pageAcquisition:command==='page-behaviour'?pageBehaviour:pageTransitions;
     console.log(queryJson(await execute({url:args[0],...dateOptions(args),limit:Number(option('limit')??10),refresh:args.includes('--refresh')})));
   }
@@ -77,5 +83,5 @@ try{
   else if(command==='actions'){const operation=args.shift();if(operation==='list')console.log(actionLog());else if(operation==='review')console.log(actionReviewContext(args[0],args.some(arg=>arg.startsWith('--days='))?Number(option('days')):undefined));else{const values:any=kv(args);console.log(recordAction({...values,action_type:values.actionType||values.action_type||'other'}))}}
   else if(command==='demo')console.log(JSON.stringify({message:'Page Evidence is local-first.'},null,2));
   else if(command==='mcp')await import('./mcp.js');
-  else throw Error('Custom dates: --start=YYYY-MM-DD --end=YYYY-MM-DD [--compare-start=YYYY-MM-DD --compare-end=YYYY-MM-DD] replace --days on date-selectable commands. Use: page-acquisition|page-behaviour|page-transitions URL [--days=7|30|60|90] [--limit=10] [--refresh] | brand-search [--brand-terms=JSON_ARRAY] [--days=7|30|60|90] [--limit=5] [--refresh] | url-inventory [--limit=50] | measurement-readiness | page-http URL | query-page-drift [--query=text] [--days=7|30|60|90] [--limit=5] [--page-limit=5] [--refresh] | external-import PATH | opportunities [--external=PATH|--external-id=ID] [--format=json|text] [--days=7|30|60|90] [--limit=10] [--page-budget=10] [--query-visibility] [--query-minimum-impressions=25] [--query-minimum-position=4] [--query-maximum-position=20] [--action=IMPROVE|EXPAND|CREATE|CONSOLIDATE|IGNORE] [--independent-support] [--assessments=PATH] [--refresh] | digest [--days=7|30|60|90] [--limit=5] [--refresh] [--preview] [--include-queries] | cache-status [--days=7|30|60|90] | refresh [--days=7|30|60|90] | doctor | auth | sync [--days=7|30|60|90] | report [--days=7|30|60|90] | page URL [--days=7|30|60|90] | investigate URL [--days=7|30|60|90] [--question=text] | question-context URL --question=text [--days=7|30|60|90] | brief URL [--days=7|30|60|90] | history URL [--days=7|30|60|90] [--limit=6] | segments URL country|device|searchAppearance [--days=7|30|60|90] | questions [--days=7|30|60|90] [--limit=30] | actions list|review ACTION_ID|create');
+  else throw Error('Custom dates: --start=YYYY-MM-DD --end=YYYY-MM-DD [--compare-start=YYYY-MM-DD --compare-end=YYYY-MM-DD] replace --days on date-selectable commands. Use: ai-referrals [--weekly-start=YYYY-MM-DD --weekly-end=YYYY-MM-DD] [--limit=10] | page-acquisition|page-behaviour|page-transitions URL [--days=7|30|60|90] [--limit=10] [--refresh] | brand-search [--brand-terms=JSON_ARRAY] [--days=7|30|60|90] [--limit=5] [--refresh] | url-inventory [--limit=50] | measurement-readiness | page-http URL | query-page-drift [--query=text] [--days=7|30|60|90] [--limit=5] [--page-limit=5] [--refresh] | external-import PATH | opportunities [--external=PATH|--external-id=ID] [--format=json|text] [--days=7|30|60|90] [--limit=10] [--page-budget=10] [--query-visibility] [--query-minimum-impressions=25] [--query-minimum-position=4] [--query-maximum-position=20] [--action=IMPROVE|EXPAND|CREATE|CONSOLIDATE|IGNORE] [--independent-support] [--assessments=PATH] [--refresh] | digest [--days=7|30|60|90] [--limit=5] [--refresh] [--preview] [--include-queries] | cache-status [--days=7|30|60|90] | refresh [--days=7|30|60|90] | doctor | auth | sync [--days=7|30|60|90] | report [--days=7|30|60|90] | page URL [--days=7|30|60|90] | investigate URL [--days=7|30|60|90] [--question=text] | question-context URL --question=text [--days=7|30|60|90] | brief URL [--days=7|30|60|90] | history URL [--days=7|30|60|90] [--limit=6] | segments URL country|device|searchAppearance [--days=7|30|60|90] | questions [--days=7|30|60|90] [--limit=30] | actions list|review ACTION_ID|create');
 }catch(error){console.error(error instanceof Error?error.message:error);process.exit(1)}

@@ -1,3 +1,4 @@
+import type {LensEvidence} from './measurement.js';
 import {clearPageAnalyticsCache,pageAnalyticsCacheStatus} from './page-analytics-service.js';
 import {resolveDates,selectDates,type DateInput,type PeriodSelection} from './date-range.js';
 import {brandComparison,BRAND_RULE_VERSION,configuredBrandTerms,summarizeBrandQueries} from './brand-search.js';
@@ -249,8 +250,19 @@ export function actionReviewContext(actionId:string,requestedWindowDays?:number)
 export async function measurementReadiness(windowDays:PeriodSelection=30){
   const c=config(),range=resolveDates(c.lag,windowDays).range,provider=Promise.resolve().then(()=>analyticsProvider(c));
   const fetchPeriod=async(period:typeof range.current)=>{
-    try{const evidence=await (await provider).landingEvidence(period);return{state:c.analyticsProvider==='none'?'unsupported':'available',period,provider:evidence.provider,fetchedAt:evidence.fetchedAt,coverage:evidence.coverage,source:evidence.source,sourceSummaries:evidence.sourceSummaries.slice(0,20),sourceSummariesTruncated:evidence.sourceSummaries.length>20,metrics:metricEvidence(evidence),lenses:acquisitionEvidence(evidence)}}
-    catch{return{state:'failed',period,reason:'Analytics evidence could not be retrieved; check provider configuration and read access.',lenses:unavailableLenses('failed','Analytics retrieval failed.')}}
+    const resolved=await provider.catch(()=>null);
+    const fetchAiLens=async():Promise<LensEvidence|undefined>=>{
+      if(!resolved?.aiReferrals)return undefined;
+      const split=await resolved.aiReferrals.split(period,20);
+      const values=[...new Set(split.assistants.flatMap(row=>row.assistant?[row.assistant]:[]))];
+      return{state:split.state==='failed'||split.state==='unsupported'?split.state:values.length?'observed':'missing',
+        scope:'site',supported:split.state!=='unsupported',values,reason:split.reason??'Matomo AI Assistants referral archive, scoped to the site. Use get_ai_referrals for coverage and reconciliation.'};
+    };
+    const [landing,aiLens]=await Promise.all([resolved?.landingEvidence(period).catch(()=>null),fetchAiLens()]);
+    const lenses=landing?acquisitionEvidence(landing):unavailableLenses('failed','Analytics retrieval failed.');
+    if(aiLens)lenses.identifiableAiReferrals=aiLens;
+    if(!landing)return{state:'failed',period,reason:'Analytics evidence could not be retrieved; check provider configuration and read access.',lenses};
+    return{state:c.analyticsProvider==='none'?'unsupported':'available',period,provider:landing.provider,fetchedAt:landing.fetchedAt,coverage:landing.coverage,source:landing.source,sourceSummaries:landing.sourceSummaries.slice(0,20),sourceSummariesTruncated:landing.sourceSummaries.length>20,metrics:metricEvidence(landing),lenses};
   };
   const [current,previous,outcomes]=await Promise.all([fetchPeriod(range.current),fetchPeriod(range.previous),configuredOutcomeEvents(c,range.current).catch(()=>({available:false,state:'failed',reason:'Configured outcomes could not be retrieved; check provider read access.',events:[]}))]);
   const periodsEvidence={current,previous};
@@ -286,7 +298,7 @@ export async function status(){
   const c=config(),providerKeys:(keyof typeof c)[]=c.analyticsProvider==='ga4'?['ga4PropertyId']:c.analyticsProvider==='matomo'?['matomoUrl','matomoSiteId','matomoTokenAuth']:c.analyticsProvider==='engage'?['umbracoBaseUrl','umbracoClientId','umbracoClientSecret']:[],providerMissing=providerKeys.filter(key=>!c[key]),missing=(['domain','gscProperty',...providerMissing] as (keyof typeof c)[]).filter(key=>!c[key]);
   const provider=providerMissing.length?null:analyticsProvider(c),capabilities=provider?.capabilities()||[];
   const providerHealth=providerMissing.length?{state:'unavailable',authenticated:false,reason:`Missing ${providerMissing.join(', ')}.`}:provider?.health?await provider.health():c.analyticsProvider==='none'?{state:'unavailable',authenticated:false,reason:'No analytics provider is selected; GSC-only mode remains available.'}:{state:'available',authenticated:false,reason:`${c.analyticsProvider} is configured; run doctor to verify live read access.`};
-  const optionalCapabilities={repository:{configured:Boolean(c.repositoryPath),reason:c.repositoryPath?'Local repository path is configured.':'PAGE_EVIDENCE_REPOSITORY_PATH is not configured.'},sitemap:{configured:Boolean(c.sitemapUrl),reason:c.sitemapUrl?'Sitemap URL is configured.':'PAGE_EVIDENCE_SITEMAP_URL is not configured.'},outcomeEvents:{configured:c.outcomeEvents.length>0,reason:c.outcomeEvents.length?`${c.outcomeEvents.length} outcome event name(s) configured.`:c.analyticsProvider==='ga4'?'GA4_OUTCOME_EVENT_NAMES is not configured.':'Configured outcome events are currently supported for GA4 only.'},analytics:{configured:c.analyticsProvider!=='none'&&!providerMissing.length,reason:providerMissing.length?`Missing ${providerMissing.join(', ')}.`:providerHealth.reason,status:providerHealth.state,authenticated:providerHealth.authenticated,version:'version'in providerHealth?providerHealth.version:undefined}};
+  const optionalCapabilities={identifiableAiReferrals:{supported:Boolean(provider?.aiReferrals),reason:provider?.aiReferrals?'The configured Matomo adapter exposes a site-level AI Assistants split. Check measurement readiness for observed values.':'The configured analytics adapter does not expose the dedicated AI referral report.'},repository:{configured:Boolean(c.repositoryPath),reason:c.repositoryPath?'Local repository path is configured.':'PAGE_EVIDENCE_REPOSITORY_PATH is not configured.'},sitemap:{configured:Boolean(c.sitemapUrl),reason:c.sitemapUrl?'Sitemap URL is configured.':'PAGE_EVIDENCE_SITEMAP_URL is not configured.'},outcomeEvents:{configured:c.outcomeEvents.length>0,reason:c.outcomeEvents.length?`${c.outcomeEvents.length} outcome event name(s) configured.`:c.analyticsProvider==='ga4'?'GA4_OUTCOME_EVENT_NAMES is not configured.':'Configured outcome events are currently supported for GA4 only.'},analytics:{configured:c.analyticsProvider!=='none'&&!providerMissing.length,reason:providerMissing.length?`Missing ${providerMissing.join(', ')}.`:providerHealth.reason,status:providerHealth.state,authenticated:providerHealth.authenticated,version:'version'in providerHealth?providerHealth.version:undefined}};
   return{profile:c.profile,analyticsProvider:c.analyticsProvider,configured:!missing.length,missingSetup:missing,providerStatus:providerHealth,optionalCapabilities,dataDir:c.dataDir,reportingLagDays:c.lag,capabilities:['read-only GSC page data',...capabilities,'local reports and snapshots','stdio MCP']};
 }
 
@@ -325,3 +337,5 @@ export async function brandSearchPerformance(input:DateInput&{brandTerms?:string
 
 
 export {pageAcquisition,pageBehaviour,pageTransitions} from './page-analytics-service.js';
+
+export {aiReferrals} from './ai-referrals-service.js';
