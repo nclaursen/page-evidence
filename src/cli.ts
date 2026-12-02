@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import {selectDates,resolveDates,type DateInput} from './date-range.js';
 import 'dotenv/config';
+import {parseArgs} from 'node:util';
+import {aiQueryExport} from './ai-query-export.js';
 import {pageAcquisition,pageBehaviour,pageTransitions} from './service.js';
 import {analyticsProvider,EngageProviderError} from './analytics.js';
 import {auth,gsc} from './google.js';
@@ -31,7 +33,7 @@ const [command,...args]=process.argv.slice(2);
 const option=(name:string)=>args.find(arg=>arg.startsWith(`--${name}=`))?.slice(name.length+3);
 
 try{
-  if(args.some(arg=>/^--(?:start|end|compare-start|compare-end)=/.test(arg))){
+  if(command!=='ai-query-export'&&args.some(arg=>/^--(?:start|end|compare-start|compare-end)=/.test(arg))){
     if(!['page-acquisition','page-behaviour','page-transitions','brand-search','query-page-drift','opportunities','digest','cache-status','refresh','sync','report','page','investigate','question-context','brief','history','segments','questions','measurement-readiness'].includes(command))throw Error('Custom dates are not supported by this command.');
     resolveDates(config().lag,windowDays(args));
   }
@@ -50,6 +52,16 @@ try{
       ...(option('minimum-impressions')?{minimumImpressions:Number(option('minimum-impressions'))}:{}),...(option('minimum-demand')?{minimumDemand:Number(option('minimum-demand'))}:{}),...(option('max-external-age-days')?{maxExternalAgeDays:Number(option('max-external-age-days'))}:{})});
     console.log(format==='text'?renderSearchOpportunities(safeQueryOutput(result) as typeof result):queryJson(result));
   }
+  else if(command==='ai-query-export'){
+    const {values}=parseArgs({args,options:{
+      start:{type:'string'},end:{type:'string'},'terms-file':{type:'string'},'category-file':{type:'string'},
+      'out-dir':{type:'string'},'row-cap':{type:'string'}
+    }});
+    const result=await aiQueryExport({start:values.start,end:values.end,termsFile:values['terms-file'],
+      categoryFile:values['category-file'],outDir:values['out-dir'],rowCap:values['row-cap']},message=>console.error(message));
+    console.log(JSON.stringify(result,null,2));
+  }
+  else if(command==='status')console.log(queryJson(await status()));
   else if(command==='brand-search'){const raw=option('brand-terms');let brandTerms;if(raw!==undefined){try{brandTerms=JSON.parse(raw)}catch{throw Error('--brand-terms must be a JSON array of phrases.')}}console.log(queryJson(await brandSearchPerformance({brandTerms,...dateOptions(args),limit:Number(option('limit')??5),refresh:args.includes('--refresh')})));}
   else if(command==='url-inventory')console.log(queryJson(urlInventory(Number(option('limit')??50))));
   else if(command==='measurement-readiness')console.log(queryJson(await measurementReadiness(windowDays(args))));
@@ -77,5 +89,5 @@ try{
   else if(command==='actions'){const operation=args.shift();if(operation==='list')console.log(actionLog());else if(operation==='review')console.log(actionReviewContext(args[0],args.some(arg=>arg.startsWith('--days='))?Number(option('days')):undefined));else{const values:any=kv(args);console.log(recordAction({...values,action_type:values.actionType||values.action_type||'other'}))}}
   else if(command==='demo')console.log(JSON.stringify({message:'Page Evidence is local-first.'},null,2));
   else if(command==='mcp')await import('./mcp.js');
-  else throw Error('Custom dates: --start=YYYY-MM-DD --end=YYYY-MM-DD [--compare-start=YYYY-MM-DD --compare-end=YYYY-MM-DD] replace --days on date-selectable commands. Use: page-acquisition|page-behaviour|page-transitions URL [--days=7|30|60|90] [--limit=10] [--refresh] | brand-search [--brand-terms=JSON_ARRAY] [--days=7|30|60|90] [--limit=5] [--refresh] | url-inventory [--limit=50] | measurement-readiness | page-http URL | query-page-drift [--query=text] [--days=7|30|60|90] [--limit=5] [--page-limit=5] [--refresh] | external-import PATH | opportunities [--external=PATH|--external-id=ID] [--format=json|text] [--days=7|30|60|90] [--limit=10] [--page-budget=10] [--query-visibility] [--query-minimum-impressions=25] [--query-minimum-position=4] [--query-maximum-position=20] [--action=IMPROVE|EXPAND|CREATE|CONSOLIDATE|IGNORE] [--independent-support] [--assessments=PATH] [--refresh] | digest [--days=7|30|60|90] [--limit=5] [--refresh] [--preview] [--include-queries] | cache-status [--days=7|30|60|90] | refresh [--days=7|30|60|90] | doctor | auth | sync [--days=7|30|60|90] | report [--days=7|30|60|90] | page URL [--days=7|30|60|90] | investigate URL [--days=7|30|60|90] [--question=text] | question-context URL --question=text [--days=7|30|60|90] | brief URL [--days=7|30|60|90] | history URL [--days=7|30|60|90] [--limit=6] | segments URL country|device|searchAppearance [--days=7|30|60|90] | questions [--days=7|30|60|90] [--limit=30] | actions list|review ACTION_ID|create');
+  else throw Error('Custom dates: --start=YYYY-MM-DD --end=YYYY-MM-DD [--compare-start=YYYY-MM-DD --compare-end=YYYY-MM-DD] replace --days on date-selectable commands. Use: ai-query-export [--start=YYYY-MM-DD] [--end=YYYY-MM-DD] [--terms-file=PATH] [--category-file=PATH] [--out-dir=PATH] [--row-cap=100000] | status | page-acquisition|page-behaviour|page-transitions URL [--days=7|30|60|90] [--limit=10] [--refresh] | brand-search [--brand-terms=JSON_ARRAY] [--days=7|30|60|90] [--limit=5] [--refresh] | url-inventory [--limit=50] | measurement-readiness | page-http URL | query-page-drift [--query=text] [--days=7|30|60|90] [--limit=5] [--page-limit=5] [--refresh] | external-import PATH | opportunities [--external=PATH|--external-id=ID] [--format=json|text] [--days=7|30|60|90] [--limit=10] [--page-budget=10] [--query-visibility] [--query-minimum-impressions=25] [--query-minimum-position=4] [--query-maximum-position=20] [--action=IMPROVE|EXPAND|CREATE|CONSOLIDATE|IGNORE] [--independent-support] [--assessments=PATH] [--refresh] | digest [--days=7|30|60|90] [--limit=5] [--refresh] [--preview] [--include-queries] | cache-status [--days=7|30|60|90] | refresh [--days=7|30|60|90] | doctor | auth | sync [--days=7|30|60|90] | report [--days=7|30|60|90] | page URL [--days=7|30|60|90] | investigate URL [--days=7|30|60|90] [--question=text] | question-context URL --question=text [--days=7|30|60|90] | brief URL [--days=7|30|60|90] | history URL [--days=7|30|60|90] [--limit=6] | segments URL country|device|searchAppearance [--days=7|30|60|90] | questions [--days=7|30|60|90] [--limit=30] | actions list|review ACTION_ID|create');
 }catch(error){console.error(error instanceof Error?error.message:error);process.exit(1)}

@@ -306,3 +306,26 @@ See the [implementation plan](docs/2026-11-07-readiness-inventory-plan.md) for s
 `page-evidence brand-search '--brand-terms=["Example","Example Cloud"]' --days=30` (MCP `get_brand_search_performance`) returns current/prior GSC query-only groups with explicit matching rules, bounded examples and coverage. Optional `PAGE_EVIDENCE_BRAND_TERMS` configures a JSON phrase array per instance; per-call phrases override it. No names are inferred automatically. Missing rules return `needs_configuration` before provider requests.
 
 Whole token phrases match after Unicode/case/punctuation normalization. Non-branded means no configured phrase matched; intent still requires review. Fetched query totals are not complete site totals. Missing groups/periods stay unavailable, observed zero stays zero, and capped/failed retrieval is explicit. No analytics attribution, persistent state or dependency changes. See [matching, arithmetic and cache contracts](docs/brand-search.md) and [verification](docs/2026-11-08-brand-search-plan.md). Rebuild/reconnect MCP clients to load the additional tool.
+
+## Export site-wide AI search queries
+
+`page-evidence ai-query-export` uses the selected Page Evidence profile and its read-only Search Console OAuth connection. In a source checkout, use `npm run cli -- ai-query-export`. For a private profile file, run `node --env-file=/secure/path/profile.env dist/cli.js ai-query-export` after building. Set `GSC_PROPERTY` and `PAGE_EVIDENCE_BRAND_TERMS` in the profile. If Google authorization is missing, run the Page Evidence `auth` command with the same profile.
+
+| Option | Default and behavior |
+| --- | --- |
+| `--start`, `--end` | The 12 calendar months through the profile’s latest reporting date, with the current month clipped to that date. Dates are inclusive and can be overridden. |
+| `--terms-file` | Bundled `config/ai-terms.txt`. UTF-8, one term per line. |
+| `--category-file` | Bundled `config/category-queries.txt`. UTF-8 lines or CSV. A multi-column CSV needs a `query` or `category_query` header. The bundled examples that match the profile’s brand rules are skipped. |
+| `--row-cap` | 100,000 rows per pull. A one-row probe records cap truncation. |
+| `--out-dir` | `ai-query-export` under the profile's private reports directory. Set this flag to place the files elsewhere. |
+
+Matching uses Unicode normalization and ignores case. AI terms use substring matching, with letter/number boundaries for one- to three-character words such as `ai`, `geo`, `mcp`, `llm`, and `gpt`. Brand terms use whole token phrases. The token rule covers possessives. Add optional spelling variants through the profile’s `PAGE_EVIDENCE_AI_BRAND_ALIASES` JSON array.
+
+The export writes five UTF-8 files with the run date and `v01` in their names. Use a fresh output directory to rerun on the same day.
+
+- `ai-query-monthly-summary.csv` contains clicks, impressions, query counts, CTR, average position, and cap coverage for all four brand/AI segments.
+- `ai-query-rows-6m.csv` and `ai-query-rows-12m.csv` contain AI-term queries from the trailing six and twelve calendar months within the selected range. Previous-period columns use the adjacent same number of calendar months for a period starting on the first, or an adjacent equal-day period otherwise. Fields are blank when no matching prior row was fetched or the comparison is outside retention. The monthly summary also includes the previous 12-month comparison when available.
+- `category-query-check.csv` reports exact-match metrics and the best fetched URL by average position, plus close variants that contain every category token in any order. `no_gsc_rows` is labelled “no impressions recorded” and indicates missing fetched evidence. Rank is unknown without impressions.
+- `ai-query-export-manifest.md` records exact dates, matching rules, pull sizes, truncation and retention gaps, and one month's reconciliation against the dimensionless property total.
+
+Search Console final web data is ranked and subject to provider top-row limits. Anonymised queries and row limits can leave query sums below property totals. CTR is computed from summed clicks and impressions. Position is impression-weighted and can vary by page or market. AI term matching is heuristic. Raw queries remain in private CSVs, instruction-like text is flagged, and potential spreadsheet formulas are escaped with an apostrophe. See [Google's Search Analytics API reference](https://developers.google.com/webmaster-tools/v1/searchanalytics/query) and [property and page aggregation rules](https://support.google.com/webmasters/answer/17011364?hl=en).

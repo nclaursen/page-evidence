@@ -23,3 +23,50 @@ export async function siteQueryRows(c:Config,p:Period){
   }
   return{rows,truncated:true};
 }
+
+type ExportDimension='query'|'page';
+type ExportRow=QueryPageRow;
+type ExportBatch=(startRow:number,rowLimit:number)=>Promise<ExportRow[]>;
+
+/** Probe one more row at the cap to distinguish an exact fit from truncation. */
+export async function collectSearchExportRows(cap:number,batch:ExportBatch){
+  const rows:ExportRow[]=[];
+  while(rows.length<cap){
+    const rowLimit=Math.min(25000,cap-rows.length),page=await batch(rows.length,rowLimit);
+    rows.push(...page);
+    if(page.length<rowLimit)return{rows,truncated:false};
+  }
+  return{rows,truncated:(await batch(cap,1)).length>0};
+}
+
+export function searchExportSource(c:Config){
+  if(!c.gscProperty)throw Error('Set GSC_PROPERTY in the private Page Evidence profile before running the export.');
+  const tokenPath=path.join(c.dataDir,'credentials','google-token.json');
+  if(!fs.existsSync(tokenPath))throw Error('Search Console authorization is missing. Run npm run auth for this Page Evidence profile.');
+  if(!process.env.GOOGLE_OAUTH_CLIENT_ID||!process.env.GOOGLE_OAUTH_CLIENT_SECRET)throw Error('Set the Google OAuth client configuration for this Page Evidence profile.');
+  let credentials:ReturnType<typeof oauth>;
+  try{credentials=oauth(c)}catch{throw Error('Search Console authorization could not be loaded. Run npm run auth for this Page Evidence profile.')}
+  const api=google.searchconsole({version:'v1',auth:credentials.client});
+  return async(p:Period,dimensions:ExportDimension[],cap:number)=>{
+    const aggregationType=dimensions.includes('page')?'byPage':'byProperty';
+    const batch:ExportBatch=async(startRow,rowLimit)=>{
+      const r=await api.searchanalytics.query({siteUrl:c.gscProperty,requestBody:{
+        startDate:p.start,endDate:p.end,dimensions,aggregationType,dataState:'final',type:'web',rowLimit,startRow
+      }},{timeout:120_000}).catch((error:unknown)=>{
+        const status=(error as {response?:{status?:unknown}}|null)?.response?.status;
+        const code=typeof status==='number'?` (HTTP ${status})`:'';
+        throw Error(`Search Console export request failed${code}. Check the profile authorization, property access, network and quota.`);
+      });
+      if(r.data.responseAggregationType&&r.data.responseAggregationType!==aggregationType)throw Error('Search Console returned unexpected export aggregation.');
+      return (r.data.rows??[]).map(row=>{
+        const metric=(value:unknown)=>{
+          if(typeof value!=='number'||!Number.isFinite(value)||value<0)throw Error('Search Console export returned missing or invalid numeric evidence.');
+          return value;
+        };
+        if((dimensions.length&&!row.keys?.[0])||(dimensions.includes('page')&&!row.keys?.[1]))throw Error('Search Console export returned a row without its dimension key.');
+        return{query:row.keys?.[0]??'',url:row.keys?.[1]??'',clicks:metric(row.clicks),impressions:metric(row.impressions),ctr:metric(row.ctr),position:metric(row.position)};
+      });
+    };
+    return dimensions.length?collectSearchExportRows(cap,batch):{rows:await batch(0,1),truncated:false};
+  };
+}

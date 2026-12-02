@@ -4,8 +4,9 @@
   "description": "A local-first GSC, GA4, Matomo, and Umbraco Engage content-opportunity CLI and MCP server.",
   "type": "module",
   "bin": { "page-evidence": "./dist/cli.js", "site-signal": "./dist/cli.js" },
-  "files": ["dist", "README.md", "LICENSE", ".env.example"],
+  "files": ["dist", "config/ai-terms.txt", "config/category-queries.txt", "README.md", "LICENSE", ".env.example"],
   "scripts": {
+    "cli": "node --import tsx src/cli.ts",
     "build": "tsc -p tsconfig.json",
     "test": "vitest run",
     "demo": "tsx src/cli.ts demo",
