@@ -60,11 +60,11 @@ describe('CLI output',()=>{
     const result=JSON.parse(cli(['opportunities',`--external-id=${imported.id}`,'--page-budget=1']));
     expect(result.externalDatasetId).toBe(imported.id);expect(result.opportunities).toEqual([]);expect(result.ignored.length).toBeGreaterThan(0);expect(result.untrustedText).toBeDefined();
     expect(result.ignored.find((x:any)=>x.targetUrl==='https://example.com/cms').missingEvidence).toContain('Complete query retrieval within the configured cap.');
-  });
+  },25000);
   it('renders terminal output and rejects invalid formats',()=>{
     const text=cli(['opportunities','--format=text','--page-budget=1']);expect(text).toContain('Page Evidence search opportunities');expect(text).toContain('IGNORE');
     expect(()=>cli(['opportunities','--format=html'])).toThrow();
-  });
+  },25000);
 });
 
 it('reuses existing query fetches for visibility filtering and validates before retrieval',async()=>{

@@ -31,7 +31,7 @@ Page Evidence helps answer a deliberately narrow question: *which pages are wort
 
 ## Install
 
-Requires Node.js 20+.
+Requires Node.js 22 or later. For a source checkout, use an up-to-date Node.js 22 or 24 LTS release to match CI.
 
 Clone the repository and run it locally:
 

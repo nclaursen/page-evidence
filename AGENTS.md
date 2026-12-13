@@ -64,7 +64,7 @@ Default to the shared core. Do not introduce instance-specific forks or duplicat
 
 ## Validation and compatibility
 
-Run commands from this package root with npm. `package.json` declares Node `>=20`; use an installed runtime compatible with the lockfile/toolchain (this checkout uses Node 24). There is no `check`, `lint`, or `seo:check` script here.
+Run commands from this package root with npm. `package.json` declares Node `>=22`. Use an up-to-date Node 22 or 24 LTS release to match CI and the development dependencies. There is no `check`, `lint`, or `seo:check` script here.
 
 | Command | Use |
 | --- | --- |

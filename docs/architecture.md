@@ -118,7 +118,7 @@ Use package `npm run build` and `npm test` for application changes; targeted tes
 
 ## Testing, release, and recorded decisions
 
-[package.json](../package.json) defines TypeScript build, Vitest, source CLI commands, and `prepublishOnly` build → test. It declares Node `>=20`; the audit host has Node `24.13.1`. [vitest.config.ts](../vitest.config.ts) selects `test/**/*.test.ts`. There is no package `check`, `lint`, or SEO command. [publish-release.yml](../.github/workflows/publish-release.yml) creates a GitHub release for an existing version tag when triggered; it does not test/build/deploy instances or prove npm publication. The [package CI](../.github/workflows/ci.yml) now runs build/test on push and pull requests for Node 22/24; the release workflow itself remains unchanged. The enclosing website checks/deployment exclude Page Evidence.
+[package.json](../package.json) defines TypeScript build, Vitest, source CLI commands, and `prepublishOnly` build → test. It declares Node `>=22` to match the runtime dependencies. [vitest.config.ts](../vitest.config.ts) selects `test/**/*.test.ts`. There is no package `check`, `lint`, or SEO command. [publish-release.yml](../.github/workflows/publish-release.yml) creates a GitHub release for an existing version tag when triggered; it does not test/build/deploy instances or prove npm publication. The [package CI](../.github/workflows/ci.yml) runs build/test on pushes and pull requests for Node 22/24. The enclosing website checks/deployment exclude Page Evidence.
 
 Accepted governance decisions, authorized by the 2026-10-11 documentation task:
 
